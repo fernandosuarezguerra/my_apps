@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FractureScope AI — Asistente de Publicación en Mecánica Computacional</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased">
+
+  <!-- Barra superior -->
+  <header class="border-b border-slate-200 bg-white/95 sticky top-0 z-30 backdrop-blur shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-600/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-bold text-xl tracking-tight text-slate-900 flex items-center gap-2.5">
+            FractureScope <span class="text-blue-600">AI</span>
+            <span class="text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Computational Mechanics</span>
+          </h1>
+          <p class="text-sm text-slate-500 hidden sm:block">Auditoría de novedad, revistas objetivo y publicabilidad en fractura y materiales</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="api-status-badges" class="hidden md:flex items-center gap-2 text-xs font-medium">
+          <span id="badge-gemini" class="px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-red-500"></span> Gemini: Sin clave
+          </span>
+          <span id="badge-elsevier" class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span> Elsevier: Opcional
+          </span>
+        </div>
+
+        <button onclick="openSettingsModal()" class="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold border border-slate-300 shadow-sm transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          Configurar APIs
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+
+    <!-- Columna Izquierda: Entrada del manuscrito -->
+    <section class="lg:col-span-5 space-y-6">
+      <div class="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-5">
+          <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2.5">
+            <span class="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold">1</span>
+            Datos del Trabajo en Curso
+          </h2>
+          <button onclick="loadSampleAbstract()" class="text-xs font-semibold text-blue-600 hover:text-blue-700 underline underline-offset-2 cursor-pointer">
+            Cargar ejemplo de prueba
+          </button>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Título provisional (opcional)</label>
+            <input id="paper-title" type="text" placeholder="Ej. Finite element modeling of geogrid-reinforced soil in CBR tests..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Subdisciplina / Enfoque numérico</label>
+            <select id="paper-domain" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition">
+              <option value="Phase-field fracture & damage mechanics">Phase-Field Fracture & Damage Mechanics</option>
+              <option value="XFEM, Cohesive Zone Models & Crack Propagation">XFEM, Cohesive Zone Models (CZM) & Crack Growth</option>
+              <option value="Geomechanics, Soil-Structure Interaction & Interface Elements">Geomechanics, Soil-Structure Interaction & Interfaces</option>
+              <option value="Fatigue, Creep & Cyclic Fracture Simulation">Fatigue, Creep & Cyclic Fracture Simulation</option>
+              <option value="Multiscale & Crystal Plasticity Modeling">Multiscale & Crystal Plasticity (CPFEM)</option>
+              <option value="Composites, Delamination & Interfaces">Composites, Delamination & Interface Fracture</option>
+              <option value="Peridynamics, Meshfree & Particle Methods">Peridynamics, Meshfree & Particle Methods</option>
+              <option value="Computational Materials Science & Microstructure">Computational Materials Science & Microstructure</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-center mb-1.5">
+              <label class="block text-sm font-semibold text-slate-700">Resumen / Abstract del trabajo</label>
+              <span id="word-count" class="text-xs font-mono text-slate-500">0 palabras</span>
+            </div>
+            <textarea id="paper-abstract" rows="9" oninput="updateWordCount()"
+              placeholder="Pega aquí el resumen de tu investigación en curso (recomendado en inglés). Incluye la formulación numérica, el método de discretización, el acoplamiento físico, la validación y los principales hallazgos..."
+              class="w-full px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-[15px] text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition leading-relaxed"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-700 mb-1.5">Palabras clave específicas (opcional)</label>
+            <input id="paper-keywords" type="text" placeholder="Ej. phase-field fracture, ductile fracture, staggered solver, hydrogen embrittlement"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition" />
+            <p class="text-xs text-slate-500 mt-1.5">Si lo dejas vacío, Gemini extraerá automáticamente los términos técnicos más adecuados.</p>
+          </div>
+
+          <button id="analyze-btn" onclick="runAnalysis()"
+            class="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[15px] shadow-md shadow-blue-600/20 transition flex items-center justify-center gap-2 cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            Analizar Novedad y Publicabilidad
+          </button>
+
+          <!-- Consola de diagnóstico en tiempo real -->
+          <div id="live-console-box" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-mono font-semibold uppercase tracking-wider text-blue-700 flex items-center gap-2">
+                <span id="console-spinner" class="w-2 h-2 rounded-full bg-blue-600 animate-ping"></span>
+                Registro de ejecución
+              </span>
+              <button onclick="document.getElementById('live-console-log').innerHTML=''" class="text-xs text-slate-500 hover:text-slate-800 underline">Limpiar</button>
+            </div>
+            <div id="live-console-log" class="font-mono text-xs text-slate-700 space-y-1.5 max-h-48 overflow-y-auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Nota informativa sobre fuentes -->
+      <div class="bg-white border border-slate-200/90 rounded-2xl p-5 text-sm text-slate-600 space-y-2 shadow-sm">
+        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+          <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          Arquitectura de búsqueda científica
+        </h3>
+        <p>• <strong class="text-slate-800">OpenAlex (Automático):</strong> Consulta abierta en tiempo real a millones de artículos indexados de Elsevier, Springer, Wiley, ASME y Taylor & Francis sin requerir VPN.</p>
+        <p>• <strong class="text-slate-800">Elsevier / Scopus (Opcional):</strong> Si introduces tu clave institucional y estás en la red o VPN de la Universidad de Jaén, enriquece la búsqueda directamente desde Scopus.</p>
+      </div>
+    </section>
+
+    <!-- Columna Derecha: Resultados del Análisis -->
+    <section class="lg:col-span-7">
+
+      <!-- Estado inicial vacío -->
+      <div id="empty-state" class="h-full min-h-[540px] bg-white border border-slate-200 rounded-2xl p-8 flex flex-col items-center justify-center text-center shadow-sm">
+        <div class="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+          </svg>
+        </div>
+        <h3 class="text-xl font-bold text-slate-900 mb-2">Listo para auditar tu manuscrito</h3>
+        <p class="text-[15px] text-slate-600 max-w-lg leading-relaxed mb-7">
+          Verifica tus claves en <strong>Configurar APIs</strong>, pega el resumen de tu investigación y obtendrás un informe detallado de novedad frente a la literatura reciente, revistas recomendadas y mejoras de enfoque.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full max-w-2xl text-left">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-blue-700 font-bold text-sm mb-1">1. Índice de Novedad</div>
+            <p class="text-xs text-slate-600 leading-relaxed">Contraste real con publicaciones recientes de fractura y simulación.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-indigo-700 font-bold text-sm mb-1">2. Revistas Objetivo</div>
+            <p class="text-xs text-slate-600 leading-relaxed">Ranking editorial (CMAME, EFM, IJSS, etc.) según encaje técnico.</p>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-emerald-700 font-bold text-sm mb-1">3. Visión Reviewer</div>
+            <p class="text-xs text-slate-600 leading-relaxed">Consejos accionables y propuesta de abstract reescrito.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contenedor de Resultados -->
+      <div id="results-container" class="hidden space-y-6">
+
+        <!-- Tarjeta 1: Puntuación de Novedad y Diagnóstico -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+            <div>
+              <span class="text-xs font-mono font-semibold uppercase tracking-wider text-blue-600">Diagnóstico de Originalidad</span>
+              <h2 class="text-xl font-bold text-slate-900 mt-0.5">Grado de Novedad Científica</h2>
+            </div>
+            <div class="flex items-center gap-4 bg-blue-50/70 px-4 py-3 rounded-xl border border-blue-200/80">
+              <div class="text-right">
+                <div class="text-[11px] font-semibold text-slate-500 uppercase">Índice Estimado</div>
+                <div id="novelty-label" class="text-sm font-bold text-emerald-700">Alta Originalidad</div>
+              </div>
+              <div id="novelty-score" class="text-3xl font-bold font-mono text-blue-700">85%</div>
+            </div>
+          </div>
+
+          <div class="mt-5 space-y-5">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Evaluación del Vacío de Conocimiento (Research Gap)</h3>
+              <p id="novelty-summary" class="text-[15px] text-slate-700 leading-relaxed"></p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                <h4 class="text-sm font-bold text-emerald-800 mb-2 flex items-center gap-1.5">
+                  <span>✓</span> Fortalezas Diferenciales
+                </h4>
+                <ul id="strengths-list" class="text-sm text-slate-700 space-y-2 list-disc list-inside leading-relaxed"></ul>
+              </div>
+              <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
+                <h4 class="text-sm font-bold text-amber-800 mb-2 flex items-center gap-1.5">
+                  <span>!</span> Riesgos de Solapamiento
+                </h4>
+                <ul id="overlap-list" class="text-sm text-slate-700 space-y-2 list-disc list-inside leading-relaxed"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tarjeta 2: Revistas Recomendadas -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+          <div class="mb-4">
+            <span class="text-xs font-mono font-semibold uppercase tracking-wider text-indigo-600">Estrategia Editorial</span>
+            <h2 class="text-xl font-bold text-slate-900">Revistas Recomendadas para Envío</h2>
+          </div>
+          <div id="journals-list" class="space-y-3.5"></div>
+        </div>
+
+        <!-- Tarjeta 3: Mejoras de Publicabilidad -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+          <span class="text-xs font-mono font-semibold uppercase tracking-wider text-purple-600">Auditoría de Revisores (Peer-Review)</span>
+          <h2 class="text-xl font-bold text-slate-900 mb-4">Cómo Mejorar la Publicabilidad del Manuscrito</h2>
+
+          <div id="improvements-list" class="space-y-3.5 mb-6"></div>
+
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-5">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="text-sm font-bold text-blue-800">Propuesta de Abstract Optimizado (Mayor Impacto)</span>
+              <button onclick="copyOptimizedAbstract()" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 shadow-sm transition cursor-pointer">
+                Copiar texto
+              </button>
+            </div>
+            <p id="optimized-abstract" class="text-sm text-slate-700 leading-relaxed italic"></p>
+          </div>
+        </div>
+
+        <!-- Tarjeta 4: Artículos Similares Recuperados -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <span class="text-xs font-mono font-semibold uppercase tracking-wider text-slate-500">Literatura Contrastada en Tiempo Real</span>
+              <h2 class="text-xl font-bold text-slate-900">Artículos Similares Detectados (<span id="papers-count">0</span>)</h2>
+            </div>
+            <span id="sources-used-badge" class="text-xs font-mono font-semibold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">OpenAlex</span>
+          </div>
+          <div id="similar-papers-list" class="space-y-3 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Configuración de APIs -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <h3 class="text-lg font-bold text-slate-900">Configuración de APIs Científicas</h3>
+        <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-4 mt-4">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">
+            API Key de Google Gemini (Obligatoria) <span class="text-red-600">*</span>
+          </label>
+          <input id="input-gemini-key" type="password" placeholder="AIzaSy... o AQ.Ab8..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600" />
+          <p class="text-xs text-slate-500 mt-1">
+            Se guarda localmente en tu navegador.
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">
+            Modelo de Gemini
+          </label>
+          <select id="input-gemini-model" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600">
+            <option value="auto">Automático (Prioriza gemini-3.5-flash-lite con respaldo automático)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recomendado)</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+            <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+          </select>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100">
+          <label class="block text-sm font-semibold text-slate-700 mb-1">
+            API Key de Elsevier / Scopus (Opcional — Institucional UJA)
+          </label>
+          <input id="input-elsevier-key" type="password" placeholder="Ej. a28ddc8050554e3d..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono text-slate-900 focus:bg-white focus:outline-none focus:border-blue-600" />
+          <p class="text-xs text-slate-500 mt-1">
+            Permite consultar Scopus directamente si estás en la red o VPN de la Universidad de Jaén. Si falla o estás fuera de red, el sistema usa OpenAlex automáticamente.
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-6 flex justify-end gap-3">
+        <button onclick="closeSettingsModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-sm font-medium text-slate-700 cursor-pointer">
+          Cancelar
+        </button>
+        <button onclick="saveSettings()" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm cursor-pointer">
+          Guardar Configuración
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEYS = {
+      GEMINI: 'fracturescope_gemini_key',
+      MODEL: 'fracturescope_gemini_model',
+      ELSEVIER: 'fracturescope_elsevier_key'
+    };
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateStatusBadges();
+      const gKey = localStorage.getItem(STORAGE_KEYS.GEMINI) || '';
+      const eKey = localStorage.getItem(STORAGE_KEYS.ELSEVIER) || '';
+      const model = localStorage.getItem(STORAGE_KEYS.MODEL) || 'auto';
+      document.getElementById('input-gemini-key').value = gKey;
+      document.getElementById('input-elsevier-key').value = eKey;
+      document.getElementById('input-gemini-model').value = model;
+    });
+
+    function openSettingsModal() {
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    function saveSettings() {
+      const gKey = document.getElementById('input-gemini-key').value.trim();
+      const eKey = document.getElementById('input-elsevier-key').value.trim();
+      const model = document.getElementById('input-gemini-model').value;
+
+      localStorage.setItem(STORAGE_KEYS.GEMINI, gKey);
+      localStorage.setItem(STORAGE_KEYS.ELSEVIER, eKey);
+      localStorage.setItem(STORAGE_KEYS.MODEL, model);
+
+      updateStatusBadges();
+      closeSettingsModal();
+    }
+
+    function updateStatusBadges() {
+      const gKey = localStorage.getItem(STORAGE_KEYS.GEMINI);
+      const eKey = localStorage.getItem(STORAGE_KEYS.ELSEVIER);
+
+      const badgeGemini = document.getElementById('badge-gemini');
+      const badgeElsevier = document.getElementById('badge-elsevier');
+
+      if (gKey && gKey.length > 10) {
+        badgeGemini.className = 'px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5';
+        badgeGemini.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Gemini: Listo';
+      } else {
+        badgeGemini.className = 'px-3 py-1.5 rounded-full bg-red-50 text-red-700 border border-red-200 flex items-center gap-1.5';
+        badgeGemini.innerHTML = '<span class="w-2 h-2 rounded-full bg-red-500"></span> Gemini: Sin clave';
+      }
+
+      if (eKey && eKey.length > 10) {
+        badgeElsevier.className = 'px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1.5';
+        badgeElsevier.innerHTML = '<span class="w-2 h-2 rounded-full bg-blue-500"></span> Elsevier: Activa';
+      } else {
+        badgeElsevier.className = 'px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 flex items-center gap-1.5';
+        badgeElsevier.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span> Elsevier: Opcional';
+      }
+    }
+
+    function updateWordCount() {
+      const text = document.getElementById('paper-abstract').value.trim();
+      const count = text ? text.split(/\s+/).length : 0;
+      document.getElementById('word-count').textContent = `${count} palabras`;
+    }
+
+    function loadSampleAbstract() {
+      document.getElementById('paper-title').value = "A staggered adaptive phase-field model for hydrogen-assisted brittle fracture under non-isothermal cyclic loading";
+      document.getElementById('paper-domain').value = "Phase-field fracture & damage mechanics";
+      document.getElementById('paper-keywords').value = "phase-field fracture, hydrogen embrittlement, thermo-mechanical coupling, adaptive mesh refinement";
+      document.getElementById('paper-abstract').value = "Hydrogen embrittlement significantly degrades the fracture toughness of high-strength steels subjected to fluctuating thermal and mechanical loads. In this work, we present a coupled chemo-thermo-mechanical phase-field fracture framework capable of predicting crack initiation and propagation under cyclic thermal gradients. The formulation combines transient Fickian hydrogen diffusion driven by hydrostatic stress and temperature gradients with a hybrid strain-energy split to prevent crack interpenetration under compression. To overcome the prohibitive computational cost of resolving fine length scales in 3D geometries, we implement a goal-oriented adaptive mesh refinement (AMR) scheme coupled with a quasi-Newton monolithic-staggered solver. Numerical benchmarks demonstrate a 65% reduction in CPU time compared to uniform fine meshes while accurately reproducing experimental crack growth rates in compact tension (CT) specimens exposed to gaseous hydrogen.";
+      updateWordCount();
+    }
+
+    function logStep(message, type = 'info') {
+      const box = document.getElementById('live-console-box');
+      const log = document.getElementById('live-console-log');
+      box.classList.remove('hidden');
+
+      const colors = {
+        info: 'text-slate-700',
+        success: 'text-emerald-700 font-medium',
+        warn: 'text-amber-700',
+        error: 'text-red-700 font-semibold'
+      };
+      const time = new Date().toLocaleTimeString('es-ES', { hour12: false });
+      const line = document.createElement('div');
+      line.className = colors[type] || 'text-slate-700';
+      line.textContent = `[${time}] ${message}`;
+      log.appendChild(line);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function getCandidateModels(apiKey, preferredModel) {
+      const defaultOrder = [
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash',
+        'gemini-2.5-pro',
+        'gemini-2.0-flash',
+        'gemini-1.5-flash'
+      ];
+
+      if (preferredModel && preferredModel !== 'auto') {
+        return [preferredModel, ...defaultOrder.filter(m => m !== preferredModel)];
+      }
+
+      logStep('Detectando modelos habilitados en tu clave de Gemini...', 'info');
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        if (res.ok) {
+          const data = await res.json();
+          const available = (data.models || [])
+            .filter(m => m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent'))
+            .map(m => m.name.replace('models/', ''))
+            .filter(name => name !== 'gemini-2.5-flash');
+
+          const ordered = defaultOrder.filter(p => available.includes(p));
+          const remaining = available.filter(a => !ordered.includes(a) && a.includes('gemini'));
+          const finalList = [...ordered, ...remaining];
+          if (finalList.length > 0) {
+            logStep(`Modelos candidatos listos (principal: ${finalList[0]})`, 'success');
+            return finalList;
+          }
+        }
+      } catch (e) {
+        logStep(`Aviso al listar modelos (${e.message}). Usando lista estándar.`, 'warn');
+      }
+      return defaultOrder;
+    }
+
+    async function callGeminiWithFallback(apiKey, candidateModels, promptText, jsonMode = false) {
+      let lastError = null;
+
+      for (const model of candidateModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const body = {
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: { temperature: 0.3 }
+          };
+          if (jsonMode) {
+            body.generationConfig.responseMimeType = "application/json";
+          }
+
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+
+          const data = await response.json();
+          if (!response.ok) {
+            const msg = data.error?.message || `HTTP ${response.status}`;
+            if (msg.includes('no longer available') || msg.includes('not found') || response.status === 404 || response.status === 400) {
+              logStep(`Modelo ${model} no disponible. Probando siguiente modelo...`, 'warn');
+              lastError = new Error(msg);
+              continue;
+            }
+            throw new Error(msg);
+          }
+
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error('Gemini devolvió una respuesta vacía.');
+          logStep(`Respuesta generada correctamente con ${model}.`, 'success');
+          return text;
+
+        } catch (err) {
+          lastError = err;
+          if (err.message.includes('API key not valid')) {
+            throw err;
+          }
+        }
+      }
+      throw lastError || new Error('Ningún modelo de Gemini pudo responder con esta clave.');
+    }
+
+    function reconstructOpenAlexAbstract(invertedIndex) {
+      if (!invertedIndex) return '';
+      const words = [];
+      for (const [word, positions] of Object.entries(invertedIndex)) {
+        for (const pos of positions) {
+          words[pos] = word;
+        }
+      }
+      return words.join(' ').slice(0, 600);
+    }
+
+    async function searchOpenAlex(query) {
+      logStep(`Consultando OpenAlex con consulta: "${query}"...`, 'info');
+      const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=15&sort=relevance_score:desc`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`OpenAlex HTTP ${res.status}`);
+      const data = await res.json();
+
+      return (data.results || []).map(item => ({
+        title: item.title || 'Sin título',
+        year: item.publication_year || 's.f.',
+        journal: item.primary_location?.source?.display_name || 'Revista no especificada',
+        citations: item.cited_by_count || 0,
+        doi: item.doi || '',
+        abstract: reconstructOpenAlexAbstract(item.abstract_inverted_index),
+        source: 'OpenAlex'
+      }));
+    }
+
+    async function searchElsevier(query, elsevierKey) {
+      if (!elsevierKey) return [];
+      logStep('Consultando API de Elsevier / Scopus...', 'info');
+      try {
+        const url = `https://api.elsevier.com/content/search/scopus?query=${encodeURIComponent(`TITLE-ABS-KEY(${query})`)}&count=10&sort=-coverDate`;
+        const res = await fetch(url, {
+          headers: {
+            'X-ELS-APIKey': elsevierKey,
+            'Accept': 'application/json'
+          }
+        });
+        if (!res.ok) {
+          logStep(`Elsevier devolvió HTTP ${res.status}. Continuando con OpenAlex.`, 'warn');
+          return [];
+        }
+        const data = await res.json();
+        const entries = data['search-results']?.entry || [];
+        logStep(`Elsevier devolvió ${entries.length} artículos adicionales.`, 'success');
+        return entries.map(e => ({
+          title: e['dc:title'] || 'Sin título',
+          year: (e['prism:coverDate'] || '').slice(0, 4) || 's.f.',
+          journal: e['prism:publicationName'] || 'Scopus / Elsevier',
+          citations: parseInt(e['citedby-count'] || '0', 10),
+          doi: e['prism:doi'] ? `https://doi.org/${e['prism:doi']}` : '',
+          abstract: e['dc:description'] || '',
+          source: 'Elsevier/Scopus'
+        }));
+      } catch (err) {
+        logStep(`Conexión directa a Elsevier bloqueada por navegador/red (${err.message}). Continuando solo con OpenAlex.`, 'warn');
+        return [];
+      }
+    }
+
+    async function runAnalysis() {
+      const geminiKey = localStorage.getItem(STORAGE_KEYS.GEMINI);
+      const elsevierKey = localStorage.getItem(STORAGE_KEYS.ELSEVIER);
+      const preferredModel = localStorage.getItem(STORAGE_KEYS.MODEL) || 'auto';
+
+      const title = document.getElementById('paper-title').value.trim();
+      const domain = document.getElementById('paper-domain').value;
+      const abstractText = document.getElementById('paper-abstract').value.trim();
+      const manualKeywords = document.getElementById('paper-keywords').value.trim();
+
+      document.getElementById('live-console-log').innerHTML = '';
+
+      if (!geminiKey) {
+        logStep('Falta la API Key de Gemini. Abriendo configuración...', 'error');
+        openSettingsModal();
+        return;
+      }
+
+      if (abstractText.length < 40) {
+        logStep('Error: Introduce un resumen de al menos 40 caracteres para poder analizarlo.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('analyze-btn');
+      const spinner = document.getElementById('console-spinner');
+      btn.disabled = true;
+      btn.classList.add('opacity-60', 'cursor-not-allowed');
+      spinner.classList.remove('hidden');
+
+      try {
+        const candidateModels = await getCandidateModels(geminiKey, preferredModel);
+
+        let searchQuery = manualKeywords;
+        if (!searchQuery) {
+          logStep('[1/4] Extrayendo términos técnicos clave para búsqueda bibliográfica...', 'info');
+          const kwPrompt = `Extract 4 to 6 precise English technical search keywords/phrases (comma-separated, no extra text) for searching academic databases in computational mechanics and fracture mechanics from this abstract:\n\nTitle: ${title}\nAbstract: ${abstractText}`;
+          searchQuery = (await callGeminiWithFallback(geminiKey, candidateModels, kwPrompt, false)).replace(/["\n]/g, '').trim();
+          logStep(`Palabras clave extraídas: ${searchQuery}`, 'success');
+        } else {
+          logStep(`[1/4] Usando palabras clave definidas: ${searchQuery}`, 'info');
+        }
+
+        logStep('[2/4] Recuperando literatura científica reciente...', 'info');
+        const [openAlexPapers, elsevierPapers] = await Promise.all([
+          searchOpenAlex(searchQuery),
+          searchElsevier(searchQuery, elsevierKey)
+        ]);
+
+        const allPapers = [...elsevierPapers, ...openAlexPapers];
+        const uniquePapers = [];
+        const seenTitles = new Set();
+        for (const p of allPapers) {
+          const norm = p.title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 60);
+          if (!seenTitles.has(norm)) {
+            seenTitles.add(norm);
+            uniquePapers.push(p);
+          }
+        }
+        const topPapers = uniquePapers.slice(0, 15);
+        logStep(`[3/4] Se encontraron ${topPapers.length} artículos únicos relevantes para contrastar.`, 'success');
+
+        logStep('[4/4] Ejecutando auditoría de novedad y publicabilidad con Gemini...', 'info');
+
+        const literatureContext = topPapers.map((p, idx) =>
+          `[${idx + 1}] (${p.year}) "${p.title}" | Journal: ${p.journal} | Citations: ${p.citations} | Abstract snippet: ${p.abstract || 'N/A'}`
+        ).join('\n');
+
+        const evaluationPrompt = `You are a senior associate editor and expert peer-reviewer in Computational Mechanics, Fracture Mechanics, Geomechanics, and Materials Modeling (e.g., for CMAME, Engineering Fracture Mechanics, International Journal of Solids and Structures, Computers and Geotechnics).
+
+Evaluate the following manuscript in progress against the retrieved recent literature. Respond ONLY in valid JSON matching the exact schema below, with all explanatory text written in clear, rigorous academic Spanish (except the optimized English abstract if the original is in English).
+
+MANUSCRIPT IN PROGRESS:
+- Domain: ${domain}
+- Title: ${title || 'Not provided'}
+- Abstract: ${abstractText}
+
+RETRIEVED RECENT LITERATURE:
+${literatureContext}
+
+REQUIRED JSON SCHEMA:
+{
+  "novelty_score": <integer from 0 to 100>,
+  "novelty_label": "<short label in Spanish, e.g. 'Novedad Alta', 'Novedad Moderada-Alta', 'Incremental'>",
+  "novelty_summary": "<detailed 3-4 sentence analysis in Spanish explaining the exact research gap, how this numerical formulation/coupling compares to the retrieved papers, and whether the contribution is methodological or application-driven>",
+  "strengths": [
+    "<specific technical strength 1 in Spanish>",
+    "<specific technical strength 2 in Spanish>",
+    "<specific technical strength 3 in Spanish>"
+  ],
+  "overlap_risks": [
+    "<specific overlap risk or reviewer objection 1 in Spanish>",
+    "<specific overlap risk or reviewer objection 2 in Spanish>"
+  ],
+  "recommended_journals": [
+    {
+      "name": "<Full Journal Name>",
+      "publisher": "<Elsevier / Springer / Wiley / etc.>",
+      "fit_score": "<e.g. 94%>",
+      "tier": "<e.g. Q1 - Computational Mechanics / Geotechnics>",
+      "rationale": "<2 sentences in Spanish explaining why this journal fits the numerical method and scope>"
+    }
+  ],
+  "publishability_improvements": [
+    {
+      "category": "<e.g. Validación Experimental / Calibración Constitutiva / Malla e Interfaz / Claridad del Abstract>",
+      "advice": "<concrete actionable advice in Spanish to prevent desk rejection and satisfy strict reviewers>"
+    }
+  ],
+  "optimized_abstract": "<rewritten, high-impact version of the abstract in the same language as the input abstract, highlighting the gap, formulation novelty, and quantitative computational/validation gains>"
+}
+
+Provide 4 recommended journals and 4 publishability improvements.`;
+
+        const rawJson = await callGeminiWithFallback(geminiKey, candidateModels, evaluationPrompt, true);
+        const cleanJson = rawJson.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        const report = JSON.parse(cleanJson);
+
+        renderReport(report, topPapers, elsevierPapers.length > 0);
+        logStep('¡Análisis completado con éxito!', 'success');
+
+      } catch (error) {
+        console.error(error);
+        logStep(`ERROR: ${error.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60', 'cursor-not-allowed');
+        spinner.classList.add('hidden');
+      }
+    }
+
+    function renderReport(report, papers, usedElsevier) {
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('results-container').classList.remove('hidden');
+
+      document.getElementById('novelty-score').textContent = `${report.novelty_score}%`;
+      document.getElementById('novelty-label').textContent = report.novelty_label || 'Evaluado';
+      document.getElementById('novelty-summary').textContent = report.novelty_summary || '';
+
+      const strengthsList = document.getElementById('strengths-list');
+      strengthsList.innerHTML = (report.strengths || []).map(s => `<li>${escapeHtml(s)}</li>`).join('');
+
+      const overlapList = document.getElementById('overlap-list');
+      overlapList.innerHTML = (report.overlap_risks || []).map(o => `<li>${escapeHtml(o)}</li>`).join('');
+
+      const journalsList = document.getElementById('journals-list');
+      journalsList.innerHTML = (report.recommended_journals || []).map((j, i) => `
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 hover:border-blue-400 transition">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">${i + 1}</span>
+              <h3 class="font-bold text-base text-slate-900">${escapeHtml(j.name)}</h3>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-mono">
+              <span class="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">${escapeHtml(j.publisher)}</span>
+              <span class="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold border border-blue-200">Encaje: ${escapeHtml(j.fit_score)}</span>
+            </div>
+          </div>
+          <div class="text-xs text-emerald-700 font-semibold mb-1.5">${escapeHtml(j.tier)}</div>
+          <p class="text-sm text-slate-600 leading-relaxed">${escapeHtml(j.rationale)}</p>
+        </div>
+      `).join('');
+
+      const improvementsList = document.getElementById('improvements-list');
+      improvementsList.innerHTML = (report.publishability_improvements || []).map(imp => `
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex gap-3.5">
+          <div class="w-1.5 rounded-full bg-purple-600 shrink-0"></div>
+          <div>
+            <div class="text-sm font-bold text-purple-800 mb-1">${escapeHtml(imp.category)}</div>
+            <p class="text-sm text-slate-700 leading-relaxed">${escapeHtml(imp.advice)}</p>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('optimized-abstract').textContent = report.optimized_abstract || '';
+
+      document.getElementById('papers-count').textContent = papers.length;
+      document.getElementById('sources-used-badge').textContent = usedElsevier ? 'OpenAlex + Elsevier/Scopus' : 'OpenAlex';
+
+      const papersList = document.getElementById('similar-papers-list');
+      papersList.innerHTML = papers.map(p => `
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+          <div class="flex items-start justify-between gap-3">
+            <h4 class="font-semibold text-slate-900 leading-snug">
+              ${p.doi ? `<a href="${escapeHtml(p.doi)}" target="_blank" class="hover:text-blue-600 underline decoration-slate-300">${escapeHtml(p.title)}</a>` : escapeHtml(p.title)}
+            </h4>
+            <span class="shrink-0 font-mono text-xs px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">${escapeHtml(String(p.year))}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 mt-2 text-xs text-slate-600">
+            <span class="text-blue-700 font-semibold">${escapeHtml(p.journal)}</span>
+            <span>•</span>
+            <span>Citas: ${p.citations}</span>
+            <span>•</span>
+            <span class="text-slate-500">${escapeHtml(p.source)}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function copyOptimizedAbstract() {
+      const text = document.getElementById('optimized-abstract').textContent;
+      navigator.clipboard.writeText(text);
+      logStep('Abstract optimizado copiado al portapapeles.', 'success');
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+  </script>
+</body>
+</html>
