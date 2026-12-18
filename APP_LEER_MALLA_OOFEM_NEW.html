@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visor e Inspector de Mallas OOFEM (HTML + Three.js)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      height: 100vh;
+      background: #f4f6f9;
+      color: #111;
+    }
+    aside {
+      width: 360px;
+      padding: 10px;
+      background: #fff;
+      border-right: 1px solid #d9dfe6;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    fieldset {
+      border: 1px solid #cfd6de;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin: 0;
+    }
+    legend { font-weight: 600; font-size: 0.9rem; padding: 0 4px; }
+    .row { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+    input[type="text"] { flex: 1; padding: 6px 8px; border: 1px solid #b8c2cc; border-radius: 4px; }
+    button {
+      padding: 6px 10px;
+      border: 1px solid #8fa0b0;
+      background: #eef3f7;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    button:hover { background: #dfe8f0; }
+    label.chk { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; margin: 4px 0; cursor: pointer; }
+    textarea {
+      width: 100%;
+      flex: 1;
+      min-height: 180px;
+      resize: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 8px;
+      border: 1px solid #cfd6de;
+      border-radius: 4px;
+      background: #fafbfd;
+    }
+    main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .toolbar {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 8px 10px;
+      background: #fff;
+      border-bottom: 1px solid #d9dfe6;
+      flex-wrap: wrap;
+    }
+    #viewer { flex: 1; position: relative; }
+    .stats { font-weight: 700; margin-top: 6px; font-size: 0.9rem; }
+    .muted { color: #555; font-size: 0.85rem; margin-top: 6px; word-break: break-word; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <aside>
+    <fieldset>
+      <legend>1. Archivo del Modelo</legend>
+      <input id="fileInput" type="file" accept=".in,.din,.txt,*/*" />
+      <div id="lblFile" class="muted">Ningún archivo cargado</div>
+      <div id="lblStats" class="stats"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>2. Consultar Elemento</legend>
+      <div class="row">
+        <input id="entryElem" type="text" placeholder="Nº Elemento" />
+        <button id="btnElem">Buscar</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>3. Consultar Nudo</legend>
+      <div class="row">
+        <input id="entryNode" type="text" placeholder="Nº Nudo" />
+        <button id="btnNode">Buscar</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>4. Opciones de Visualización</legend>
+      <label class="chk"><input id="chkNodes" type="checkbox" checked /> Mostrar puntos de nudos</label>
+      <label class="chk"><input id="chkNodeLabels" type="checkbox" /> Etiquetas de nudos (hasta 1500)</label>
+      <label class="chk"><input id="chkElemLabels" type="checkbox" /> Etiquetas de elementos (hasta 1500)</label>
+      <div class="row">
+        <button id="btnClear">Limpiar resaltado</button>
+      </div>
+    </fieldset>
+
+    <fieldset style="flex: 1; display: flex; flex-direction: column;">
+      <legend>Información de Consulta</legend>
+      <textarea id="txtInfo" readonly>Carga un archivo .in de OOFEM para explorar la malla.
+
+Controles:
+• Arrastrar: Girar 3D
+• Shift + arrastrar / clic derecho: Pan
+• Rueda: Zoom
+• Tecla R: Centrar cámara</textarea>
+    </fieldset>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <strong>Vistas rápidas:</strong>
+      <button data-view="iso">3D Isométrica</button>
+      <button data-view="xy">Planta XY</button>
+      <button data-view="xz">Alzado XZ</button>
+      <button data-view="yz">Perfil YZ</button>
+      <button id="btnReset" style="margin-left:auto;">Centrar malla</button>
+    </div>
+    <div id="viewer"></div>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    class OofemMeshParser {
+      constructor() { this.reset(); }
+      reset() {
+        this.nodes = new Map();
+        this.elements = new Map();
+        this.nodeToElems = new Map();
+        this.domainType = 'Desconocido';
+        this.nodeIdsSorted = [];
+        this.nidToIdx = new Map();
+        this.uniqueEdgesIdx = [];
+      }
+      static elementEdgePairs(n) {
+        if (n < 2) return [];
+        if (n === 2) return [[0, 1]];
+        if (n === 3) return [[0, 1], [1, 2], [2, 0]];
+        if (n === 4) return [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]];
+        if (n === 6) return [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3], [0, 3], [1, 4], [2, 5]];
+        if (n === 8) {
+          return [
+            [0, 1], [1, 2], [2, 3], [3, 0],
+            [4, 5], [5, 6], [6, 7], [7, 4],
+            [0, 4], [1, 5], [2, 6], [3, 7]
+          ];
+        }
+        const pairs = [];
+        for (let i = 0; i < n; i++) pairs.push([i, (i + 1) % n]);
+        return pairs;
+      }
+      static stripComment(line) {
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') inQuotes = !inQuotes;
+          else if (ch === '#' && !inQuotes) return line.slice(0, i);
+        }
+        return line;
+      }
+      static tokenize(record) {
+        return record.match(/"[^"]*"|\S+/g) || [];
+      }
+      parseText(text) {
+        this.reset();
+        const lines = text.split(/\r?\n/);
+        const records = [];
+        let buf = '';
+        for (const raw of lines) {
+          const clean = OofemMeshParser.stripComment(raw).trim();
+          if (!clean) continue;
+          if (clean.endsWith('\\')) {
+            buf += ' ' + clean.slice(0, -1).trim();
+          } else {
+            buf += ' ' + clean;
+            records.push(buf.trim());
+            buf = '';
+          }
+        }
+        if (buf.trim()) records.push(buf.trim());
+
+        const ignored = new Set([
+          'set', 'outputmanager', 'linearstatic', 'nonlinearstatic',
+          'dynamic', 'stationar', 'transienttransport'
+        ]);
+
+        for (const rec of records) {
+          const tokens = OofemMeshParser.tokenize(rec);
+          if (!tokens.length) continue;
+          const kw = tokens[0].toLowerCase();
+          if (kw === 'domain' && tokens.length >= 2) { this.domainType = tokens[1]; continue; }
+          if (ignored.has(kw)) continue;
+          if (this._tryParseNode(tokens)) continue;
+          this._tryParseElement(tokens);
+        }
+
+        for (const [eid, data] of this.elements.entries()) {
+          for (const nid of data.nodes) {
+            if (!this.nodeToElems.has(nid)) this.nodeToElems.set(nid, []);
+            this.nodeToElems.get(nid).push(eid);
+          }
+        }
+
+        this.nodeIdsSorted = Array.from(this.nodes.keys()).sort((a, b) => a - b);
+        this.nodeIdsSorted.forEach((nid, i) => this.nidToIdx.set(nid, i));
+
+        const edgeSet = new Set();
+        for (const data of this.elements.values()) {
+          const conn = data.nodes;
+          if (conn.some(nid => !this.nidToIdx.has(nid))) continue;
+          for (const [i, j] of OofemMeshParser.elementEdgePairs(conn.length)) {
+            const u = this.nidToIdx.get(conn[i]);
+            const v = this.nidToIdx.get(conn[j]);
+            const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+            edgeSet.add(key);
+          }
+        }
+        this.uniqueEdgesIdx = Array.from(edgeSet).map(k => k.split('_').map(Number));
+      }
+      _tryParseNode(tokens) {
+        if (tokens.length < 5) return false;
+        const lower = tokens.map(t => t.toLowerCase());
+        const idx = lower.indexOf('coords');
+        if (idx === -1) return false;
+        const nodeId = Number(tokens[1]);
+        const dim = Number(tokens[idx + 1]);
+        if (!Number.isInteger(nodeId) || !Number.isInteger(dim) || tokens.length < idx + 2 + dim) return false;
+        const x = dim >= 1 ? Number(tokens[idx + 2]) : 0;
+        const y = dim >= 2 ? Number(tokens[idx + 3]) : 0;
+        const z = dim >= 3 ? Number(tokens[idx + 4]) : 0;
+        if ([x, y, z].some(Number.isNaN)) return false;
+        this.nodes.set(nodeId, [x, y, z]);
+        return true;
+      }
+      _tryParseElement(tokens) {
+        if (tokens.length < 5) return false;
+        const lower = tokens.map(t => t.toLowerCase());
+        const idx = lower.indexOf('nodes');
+        if (idx === -1) return false;
+        const elemId = Number(tokens[1]);
+        const numNodes = Number(tokens[idx + 1]);
+        if (!Number.isInteger(elemId) || !Number.isInteger(numNodes) || tokens.length < idx + 2 + numNodes) return false;
+        const conn = [];
+        for (let i = 0; i < numNodes; i++) {
+          const nid = Number(tokens[idx + 2 + i]);
+          if (!Number.isInteger(nid)) return false;
+          conn.push(nid);
+        }
+        this.elements.set(elemId, { type: tokens[0], nodes: conn });
+        return true;
+      }
+    }
+
+    const container = document.getElementById('viewer');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#f4f6f9');
+
+    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.01, 1e6);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = false;
+
+    const axesHelper = new THREE.AxesHelper(1);
+    scene.add(axesHelper);
+
+    const parser = new OofemMeshParser();
+    const baseGroup = new THREE.Group();
+    const highlightGroup = new THREE.Group();
+    const labelsGroup = new THREE.Group();
+    scene.add(baseGroup, highlightGroup, labelsGroup);
+
+    let baseNodesObj = null;
+    let meshCenter = new THREE.Vector3();
+    let meshRadius = 10;
+
+    function clearGroup(group) {
+      while (group.children.length) {
+        const obj = group.children[0];
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (obj.material.map) obj.material.map.dispose();
+          obj.material.dispose();
+        }
+        group.remove(obj);
+      }
+    }
+
+    function makeLabelSprite(text, color = '#1d3557') {
+	  const canvas = document.createElement('canvas');
+	  canvas.width = 220;
+	  canvas.height = 64;
+	  const ctx = canvas.getContext('2d');
+	  ctx.font = 'bold 30px sans-serif';
+	  ctx.fillStyle = color;
+	  ctx.textAlign = 'center';
+	  ctx.textBaseline = 'middle';
+	  ctx.fillText(text, 110, 32);
+
+	  const tex = new THREE.CanvasTexture(canvas);
+	  tex.minFilter = THREE.LinearFilter;
+	  const mat = new THREE.SpriteMaterial({
+		map: tex,
+		transparent: true,
+		depthTest: false,
+		depthWrite: false,
+	  });
+	  const sprite = new THREE.Sprite(mat);
+	  sprite.renderOrder = 999;
+	  sprite.userData.aspect = canvas.width / canvas.height;
+	  return sprite;
+	}
+
+	function rebuildLabels() {
+	  clearGroup(labelsGroup);
+	  const showN = document.getElementById('chkNodeLabels').checked;
+	  const showE = document.getElementById('chkElemLabels').checked;
+
+	  if (showN) {
+		for (const nid of parser.nodeIdsSorted) {
+		  const [x, y, z] = parser.nodes.get(nid);
+		  const sp = makeLabelSprite(String(nid), '#1d3557');
+		  sp.position.set(x, y, z);
+		  labelsGroup.add(sp);
+		}
+	  }
+	  if (showE) {
+		for (const [eid, data] of parser.elements.entries()) {
+		  const pts = data.nodes.map(n => parser.nodes.get(n)).filter(Boolean);
+		  if (!pts.length) continue;
+		  const mean = pts
+			.reduce((acc, p) => [acc[0] + p[0], acc[1] + p[1], acc[2] + p[2]], [0, 0, 0])
+			.map(v => v / pts.length);
+		  const sp = makeLabelSprite(`[${eid}]`, '#2a9d8f');
+		  sp.position.set(mean[0], mean[1], mean[2]);
+		  labelsGroup.add(sp);
+		}
+	  }
+	  updateLabelScales();
+	}
+
+    function buildBaseScene() {
+      clearGroup(baseGroup);
+      clearGroup(highlightGroup);
+      baseNodesObj = null;
+
+      const pts = parser.nodeIdsSorted.map(nid => parser.nodes.get(nid));
+      if (!pts.length) return;
+
+      const posArr = new Float32Array(pts.flat());
+      const nodeGeo = new THREE.BufferGeometry();
+      nodeGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      baseNodesObj = new THREE.Points(nodeGeo, new THREE.PointsMaterial({ color: '#1d3557', size: 4, sizeAttenuation: false }));
+      baseNodesObj.visible = document.getElementById('chkNodes').checked;
+      baseGroup.add(baseNodesObj);
+
+      if (parser.uniqueEdgesIdx.length) {
+        const lineCoords = [];
+        for (const [u, v] of parser.uniqueEdgesIdx) {
+          lineCoords.push(...pts[u], ...pts[v]);
+        }
+        const lineGeo = new THREE.BufferGeometry();
+        lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(lineCoords), 3));
+        const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: '#5c768d' }));
+        baseGroup.add(lines);
+      }
+
+      const box = new THREE.Box3().setFromObject(baseGroup);
+      const sphere = box.getBoundingSphere(new THREE.Sphere());
+      meshCenter.copy(sphere.center);
+      meshRadius = Math.max(sphere.radius, 1);
+      axesHelper.scale.setScalar(meshRadius * 0.25);
+
+      rebuildLabels();
+      setView('iso');
+    }
+
+	function updateLabelScales() {
+	  const distFactor = camera.position.distanceTo(controls.target) * 0.045;
+	  for (const sp of labelsGroup.children) {
+		const h = Math.max(distFactor, meshRadius * 0.015);
+		sp.scale.set(h * (sp.userData.aspect || 3.4), h, 1);
+	  }
+	}
+
+    function setView(mode) {
+      const d = meshRadius * 2.2;
+      controls.target.copy(meshCenter);
+      if (mode === 'xy') camera.position.set(meshCenter.x, meshCenter.y, meshCenter.z + d);
+      else if (mode === 'xz') camera.position.set(meshCenter.x, meshCenter.y - d, meshCenter.z);
+      else if (mode === 'yz') camera.position.set(meshCenter.x + d, meshCenter.y, meshCenter.z);
+      else camera.position.set(meshCenter.x + d * 0.7, meshCenter.y - d * 0.7, meshCenter.z + d * 0.7);
+      camera.lookAt(meshCenter);
+      controls.update();
+    }
+
+    function applyHighlight(elemIds, nodeIds, primaryNodeId = null) {
+      clearGroup(highlightGroup);
+      const segCoords = [];
+      for (const eid of elemIds) {
+        const data = parser.elements.get(eid);
+        if (!data) continue;
+        const pts = data.nodes.map(n => parser.nodes.get(n));
+        if (pts.some(p => !p)) continue;
+        for (const [i, j] of OofemMeshParser.elementEdgePairs(pts.length)) {
+          segCoords.push(...pts[i], ...pts[j]);
+        }
+      }
+      if (segCoords.length) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segCoords), 3));
+        highlightGroup.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: '#e63946' })));
+      }
+
+      const hPts = [];
+      for (const nid of nodeIds) {
+        const p = parser.nodes.get(nid);
+        if (p) {
+          hPts.push(...p);
+          const sp = makeLabelSprite(`N${nid}`, '#b5179e');
+          sp.position.set(p[0], p[1], p[2]);
+          highlightGroup.add(sp);
+        }
+      }
+      if (hPts.length) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(hPts), 3));
+        highlightGroup.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ff9f1c', size: 9, sizeAttenuation: false })));
+      }
+
+      if (primaryNodeId !== null && parser.nodes.has(primaryNodeId)) {
+        const p = parser.nodes.get(primaryNodeId);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3));
+        highlightGroup.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: '#d90429', size: 13, sizeAttenuation: false })));
+      }
+    }
+
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      parser.parseText(text);
+      if (!parser.nodes.size) {
+        alert('No se encontraron nudos válidos ("coords") en el archivo.');
+        return;
+      }
+      const types = [...new Set([...parser.elements.values()].map(x => x.type))].sort();
+      document.getElementById('lblFile').textContent = `Archivo: ${file.name}`;
+      document.getElementById('lblStats').textContent = `Nudos: ${parser.nodes.size}  |  Elementos: ${parser.elements.size}`;
+      document.getElementById('txtInfo').value =
+        `=== MODELO CARGADO ===\nArchivo: ${file.name}\nDominio: ${parser.domainType}\n` +
+        `Total nudos: ${parser.nodes.size}\nTotal elementos: ${parser.elements.size}\n` +
+        `Aristas únicas: ${parser.uniqueEdgesIdx.length}\nTipos: ${types.join(', ') || 'Ninguno'}`;
+      buildBaseScene();
+    });
+
+    document.getElementById('btnElem').addEventListener('click', () => {
+      const eid = Number(document.getElementById('entryElem').value.trim());
+      const elem = parser.elements.get(eid);
+      if (!elem) return alert(`Elemento ${eid} no encontrado.`);
+      const lines = [
+        `=== ELEMENTO #${eid} ===`,
+        `Tipo: ${elem.type}`,
+        `Conectividad: [${elem.nodes.join(', ')}]`,
+        'Coordenadas:'
+      ];
+      for (const nid of elem.nodes) {
+        const p = parser.nodes.get(nid);
+        lines.push(p ? `  • Nudo ${nid}: (${p.map(v => v.toPrecision(6)).join(', ')})` : `  • Nudo ${nid}: [No definido]`);
+      }
+      document.getElementById('txtInfo').value = lines.join('\n');
+      applyHighlight(new Set([eid]), new Set(elem.nodes));
+    });
+
+    document.getElementById('btnNode').addEventListener('click', () => {
+      const nid = Number(document.getElementById('entryNode').value.trim());
+      const p = parser.nodes.get(nid);
+      if (!p) return alert(`Nudo ${nid} no encontrado.`);
+      const elems = parser.nodeToElems.get(nid) || [];
+      const neighbors = new Set([nid]);
+      for (const eid of elems) (parser.elements.get(eid)?.nodes || []).forEach(n => neighbors.add(n));
+      const lines = [
+        `=== NUDO #${nid} ===`,
+        `X = ${p[0].toPrecision(6)}, Y = ${p[1].toPrecision(6)}, Z = ${p[2].toPrecision(6)}`,
+        `Elementos conectados (${elems.length}): ${elems.join(', ') || 'Ninguno'}`
+      ];
+      document.getElementById('txtInfo').value = lines.join('\n');
+      applyHighlight(new Set(elems), neighbors, nid);
+    });
+
+    document.getElementById('chkNodes').addEventListener('change', e => {
+      if (baseNodesObj) baseNodesObj.visible = e.target.checked;
+    });
+    document.getElementById('chkNodeLabels').addEventListener('change', rebuildLabels);
+    document.getElementById('chkElemLabels').addEventListener('change', rebuildLabels);
+    document.getElementById('btnClear').addEventListener('click', () => clearGroup(highlightGroup));
+    document.getElementById('btnReset').addEventListener('click', () => setView('iso'));
+    document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
+    window.addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r') setView('iso'); });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    (function animate() {
+	  requestAnimationFrame(animate);
+	  if (labelsGroup.children.length) updateLabelScales();
+	  renderer.render(scene, camera);
+	})();
+  </script>
+</body>
+</html>
